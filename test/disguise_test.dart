@@ -144,9 +144,68 @@ void main() {
       expect(hidden.launcherIconId, 'calculator');
       expect(hidden.splashId, 'calculator');
       expect(AppSettings.fromMap(hidden.toMap()).disguiseCode, '2580');
-      final back = hidden.copyWith(clearDisguise: true);
+      final back = hidden.copyWith(disguiseOn: false);
       expect(back.launcherIconId, 'rose');
       expect(back.splashId, 'tide');
     });
+  });
+
+  testWidgets('the Home button hides the app and the code brings it back', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(824, 1830);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(() => AppColors.current = AppPalette.fallback);
+    final icons = <String>[];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...uiOverrides(
+            native: UiFakeNative(),
+            storage: const StorageSnapshot(),
+            iconChanges: icons,
+          ),
+          taskLabelProvider.overrideWithValue((_) async {}),
+        ],
+        child: const SaveKitApp(),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 900));
+    await tester.pump(const Duration(milliseconds: 900));
+
+    // The first time, a secret code is chosen; the calculator shows at once.
+    await tester.tap(find.byTooltip('Hide as a calculator'));
+    await tester.pump(const Duration(milliseconds: 450));
+    final fields = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(TextField),
+    );
+    await tester.enterText(fields.at(0), '2580');
+    await tester.enterText(fields.at(1), '2580');
+    await tester.tap(find.text('Turn on'));
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(find.byType(CalculatorScreen), findsOneWidget);
+    expect(icons.last, 'calculator');
+
+    for (final key in '2580='.split('')) {
+      await tester.tap(find.text(key).last);
+      await tester.pump();
+    }
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(find.byType(CalculatorScreen), findsNothing);
+
+    // Off again from the same button; the code is kept.
+    await tester.tap(find.byTooltip('Turn off calculator mode'));
+    await tester.pump(const Duration(milliseconds: 450));
+    await tester.tap(find.text('Turn off'));
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(icons.last, isNot('calculator'));
+
+    // On again: no new code needed.
+    await tester.tap(find.byTooltip('Hide as a calculator'));
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(find.text('Choose a secret code'), findsNothing);
+    expect(find.byType(CalculatorScreen), findsOneWidget);
   });
 }

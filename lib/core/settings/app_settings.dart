@@ -89,6 +89,7 @@ class AppSettings {
     this.tonightQuality = QualityPreference.best,
     this.nightStart = defaultNightStart,
     this.disguiseCode,
+    this.disguiseOn = true,
   });
 
   /// Id of the selected [AppPalette].
@@ -150,10 +151,14 @@ class AppSettings {
   final int nightStart;
 
   /// The secret code that opens the app while it is disguised as a
-  /// calculator; null when it is not disguised.
+  /// calculator; kept when the disguise is turned off, so turning it on
+  /// again needs no new code. Null when none was ever chosen.
   final String? disguiseCode;
 
-  bool get disguised => disguiseCode != null;
+  /// Whether calculator mode is on (it also needs [disguiseCode]).
+  final bool disguiseOn;
+
+  bool get disguised => disguiseOn && disguiseCode != null;
 
   static const defaultNightStart = 23 * 60;
   static const nightLength = Duration(hours: 8);
@@ -200,7 +205,7 @@ class AppSettings {
     QualityPreference? tonightQuality,
     int? nightStart,
     String? disguiseCode,
-    bool clearDisguise = false,
+    bool? disguiseOn,
   }) => AppSettings(
     themeId: themeId ?? this.themeId,
     iconId: iconId ?? this.iconId,
@@ -221,7 +226,8 @@ class AppSettings {
     shareToTonight: shareToTonight ?? this.shareToTonight,
     tonightQuality: tonightQuality ?? this.tonightQuality,
     nightStart: (nightStart ?? this.nightStart) % (24 * 60),
-    disguiseCode: clearDisguise ? null : (disguiseCode ?? this.disguiseCode),
+    disguiseCode: disguiseCode ?? this.disguiseCode,
+    disguiseOn: disguiseOn ?? this.disguiseOn,
   );
 
   Map<String, dynamic> toMap() => {
@@ -242,6 +248,7 @@ class AppSettings {
     'tonightQuality': tonightQuality.id,
     'nightStart': nightStart,
     'disguiseCode': disguiseCode,
+    'disguiseOn': disguiseOn,
   };
 
   factory AppSettings.fromMap(Map<Object?, Object?> map) => AppSettings(
@@ -280,6 +287,8 @@ class AppSettings {
     nightStart:
         ((map['nightStart'] as num?)?.toInt() ?? defaultNightStart) % (24 * 60),
     disguiseCode: map['disguiseCode'] as String?,
+    // Versions before the on/off switch stored a code only while it was on.
+    disguiseOn: map['disguiseOn'] as bool? ?? true,
   );
 }
 
@@ -390,14 +399,18 @@ class SettingsController extends Notifier<AppSettings> {
     ref.read(splashThemeProvider)(state.splashId);
   }
 
-  /// Disguises the app as a calculator that opens with [code], or, with
-  /// null, shows it as SaveKit again.
-  void setDisguise(String? code) {
-    _set(
-      code == null
-          ? state.copyWith(clearDisguise: true)
-          : state.copyWith(disguiseCode: code),
-    );
+  /// Turns calculator mode on with [code] as its secret code.
+  void setDisguise(String code) =>
+      _applyDisguise(state.copyWith(disguiseCode: code, disguiseOn: true));
+
+  /// Changes the secret code without turning calculator mode on or off.
+  void setDisguiseCode(String code) => _set(state.copyWith(disguiseCode: code));
+
+  /// Turns calculator mode on (with the code chosen before) or off.
+  void setDisguiseOn(bool on) => _applyDisguise(state.copyWith(disguiseOn: on));
+
+  void _applyDisguise(AppSettings settings) {
+    _set(settings);
     _syncIcon();
     ref.read(splashThemeProvider)(state.splashId);
     ref.read(taskLabelProvider)(state.disguised ? 'Calculator' : 'SaveKit');

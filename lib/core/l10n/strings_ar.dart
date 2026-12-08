@@ -723,4 +723,12 @@ const arabicStrings = <String, String>{
   'Type it again': 'اكتبه مرة أخرى',
   'Notifications and the phone’s app list still say SaveKit, and links cannot be shared to it while it is a calculator.': 'الإشعارات وقائمة تطبيقات الهاتف ستظل تُظهر SaveKit، ولا يمكن مشاركة الروابط إليه وهو في وضع الآلة الحاسبة.',
   'Turn on': 'تفعيل',
+  'Calculator mode is on. On the home screen SaveKit is now a calculator; it can take a few seconds to change.': 'وضع الآلة الحاسبة مفعّل. أصبح SaveKit آلة حاسبة على الشاشة الرئيسية، وقد يستغرق التغيير بضع ثوانٍ.',
+  'Turn off calculator mode?': 'إيقاف وضع الآلة الحاسبة؟',
+  'The calculator goes and SaveKit’s own icon comes back. Your secret code is kept for next time.': 'تختفي الآلة الحاسبة وتعود أيقونة SaveKit. يُحفظ رمزك السري للمرة القادمة.',
+  'Turn off': 'إيقاف',
+  'Secret code changed.': 'تم تغيير الرمز السري.',
+  'Turn off calculator mode': 'إيقاف وضع الآلة الحاسبة',
+  'Hide as a calculator': 'إخفاء كآلة حاسبة',
+  'Change the secret code': 'تغيير الرمز السري',
 };

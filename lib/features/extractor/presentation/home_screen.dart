@@ -1,3 +1,4 @@
+import '../../disguise/disguise_actions.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../tonight/night_alarm.dart';
 import '../../tonight/tonight_controller.dart';
@@ -113,6 +114,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ],
         ),
         actions: [
+          // Hides the app as a calculator in one tap, or shows it again.
+          const CalculatorModeButton(),
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: OutlinedButton.icon(
