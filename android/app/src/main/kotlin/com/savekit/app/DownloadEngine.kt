@@ -636,53 +636,27 @@ object DownloadEngine {
                 return
             }
 
-            val ytRequest = YoutubeDLRequest(request.url)
-                .addOption("--no-playlist")
-                .addOption("--newline")
-                .addOption("--no-mtime")
-                .addOption("--windows-filenames")
-                .addOption("-f", request.formatSelection)
-                .addOption("-o", File(outputDir, "%(title).120B [%(id)s].%(ext)s").absolutePath)
-                // Multi-connection downloading: aria2c for direct files, parallel fragments
-                // for the HLS/DASH streams yt-dlp fetches itself.
-                .addOption("--downloader", ARIA2C_BINARY)
-                .addOption(
-                    "--external-downloader-args",
-                    "aria2c:--max-connection-per-server=$CONNECTIONS --split=$CONNECTIONS " +
-                        "--min-split-size=1M",
-                )
-                .addOption("-N", CONNECTIONS)
-                // Where each finished file ended up, written once post-processing is done.
-                .addCommands(
-                    listOf("--print-to-file", "after_move:filepath", pathFile.absolutePath),
-                )
-
-            if (request.formatSort.isNotEmpty()) ytRequest.addOption("-S", request.formatSort)
-            if (request.clipStart != null || request.clipEnd != null) {
-                // Cuts at the nearest keyframes: fast, and accurate to a few seconds.
-                val from = request.clipStart?.let { formatSeconds(it) } ?: "0"
-                val to = request.clipEnd?.let { formatSeconds(it) } ?: "inf"
-                ytRequest.addOption("--download-sections", "*$from-$to")
-            }
-            if (!request.extractAudio && !request.subtitleLanguage.isNullOrBlank()) {
-                ytRequest
-                    .addOption(if (request.autoSubtitles) "--write-auto-subs" else "--write-subs")
-                    .addOption("--sub-langs", request.subtitleLanguage)
-                    .addOption("--embed-subs")
-            }
-            if (request.extractAudio) {
-                ytRequest
-                    .addOption("-x")
-                    .addOption("--audio-format", request.audioFormat)
-                    .addOption("--audio-quality", "0")
-            } else {
-                // FFmpeg merges the separate DASH video and audio streams into one MP4.
-                ytRequest.addOption("--merge-output-format", "mp4")
-            }
-            if (cookies != null) ytRequest.addOption("--cookies", cookies.absolutePath)
-
-            YoutubeDL.getInstance().execute(ytRequest, taskId) { percent, etaSeconds, line ->
-                progress.onOutput(percent, etaSeconds, line)
+            // aria2c's many connections speed most sites up, but YouTube often refuses
+            // them ("aria2c exited with code 22"), so YouTube uses yt-dlp's own
+            // downloader with parallel fragments. Any other site that refuses aria2c is
+            // tried once more the same way.
+            val useAria = !isYouTube(request.url)
+            try {
+                YoutubeDL.getInstance().execute(
+                    buildVideoRequest(request, outputDir, pathFile, cookies, useAria),
+                    taskId,
+                ) { percent, etaSeconds, line -> progress.onOutput(percent, etaSeconds, line) }
+            } catch (e: YoutubeDLException) {
+                if (!useAria || canceledTasks.contains(taskId) ||
+                    !e.message.orEmpty().contains("aria2c", ignoreCase = true)
+                ) {
+                    throw e
+                }
+                Log.w(TAG, "aria2c failed for $taskId; trying yt-dlp's own downloader", e)
+                YoutubeDL.getInstance().execute(
+                    buildVideoRequest(request, outputDir, pathFile, cookies, useAria = false),
+                    taskId,
+                ) { percent, etaSeconds, line -> progress.onOutput(percent, etaSeconds, line) }
             }
 
             if (canceledTasks.contains(taskId)) throw YoutubeDL.CanceledException()
@@ -711,6 +685,74 @@ object DownloadEngine {
             activeTasks.remove(taskId)
             canceledTasks.remove(taskId)
         }
+    }
+
+    private fun isYouTube(url: String): Boolean {
+        val host = try {
+            java.net.URI(url).host.orEmpty().lowercase()
+        } catch (e: Exception) {
+            ""
+        }
+        return host == "youtu.be" || host == "youtube.com" || host.endsWith(".youtube.com") ||
+            host == "youtube-nocookie.com" || host.endsWith(".youtube-nocookie.com")
+    }
+
+    /** The yt-dlp command for a video or audio download, with or without aria2c. */
+    private fun buildVideoRequest(
+        request: DownloadRequest,
+        outputDir: File,
+        pathFile: File,
+        cookies: File?,
+        useAria: Boolean,
+    ): YoutubeDLRequest {
+        val ytRequest = YoutubeDLRequest(request.url)
+            .addOption("--no-playlist")
+            .addOption("--newline")
+            .addOption("--no-mtime")
+            .addOption("--windows-filenames")
+            .addOption("-f", request.formatSelection)
+            .addOption("-o", File(outputDir, "%(title).120B [%(id)s].%(ext)s").absolutePath)
+            // Parallel fragments for the HLS/DASH streams yt-dlp fetches itself.
+            .addOption("-N", CONNECTIONS)
+            // Where each finished file ended up, written once post-processing is done.
+            .addCommands(listOf("--print-to-file", "after_move:filepath", pathFile.absolutePath))
+        if (useAria) {
+            // Multi-connection downloading of direct files.
+            ytRequest
+                .addOption("--downloader", ARIA2C_BINARY)
+                .addOption(
+                    "--external-downloader-args",
+                    "aria2c:--max-connection-per-server=$CONNECTIONS --split=$CONNECTIONS " +
+                        "--min-split-size=1M",
+                )
+        } else {
+            // yt-dlp's own downloader, in 10 MB pieces, which YouTube serves at full speed.
+            ytRequest.addOption("--http-chunk-size", "10M")
+        }
+        if (request.formatSort.isNotEmpty()) ytRequest.addOption("-S", request.formatSort)
+        if (request.clipStart != null || request.clipEnd != null) {
+            // Cuts at the nearest keyframes: fast, and accurate to a few seconds.
+            val from = request.clipStart?.let { formatSeconds(it) } ?: "0"
+            val to = request.clipEnd?.let { formatSeconds(it) } ?: "inf"
+            ytRequest.addOption("--download-sections", "*$from-$to")
+        }
+        if (!request.extractAudio && !request.subtitleLanguage.isNullOrBlank()) {
+            ytRequest
+                .addOption(if (request.autoSubtitles) "--write-auto-subs" else "--write-subs")
+                .addOption("--sub-langs", request.subtitleLanguage)
+                .addOption("--embed-subs")
+        }
+        if (request.extractAudio) {
+            ytRequest
+                .addOption("-x")
+                .addOption("--audio-format", request.audioFormat)
+                .addOption("--audio-quality", "0")
+        } else {
+            // FFmpeg merges the separate DASH video and audio streams into one MP4.
+            ytRequest.addOption("--merge-output-format", "mp4")
+        }
+        if (cookies != null) ytRequest.addOption("--cookies", cookies.absolutePath)
+        return ytRequest
     }
 
     /** Converter: turns a video already on the phone into an audio file with FFmpeg. */

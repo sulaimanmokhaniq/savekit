@@ -87,6 +87,11 @@ const _rules = [
     'There is a connection problem. Check the internet and try again.',
   ),
   _Rule(
+    r'aria2c exited with code',
+    'The site refused the download. Tap Retry; if it keeps happening, '
+        'update the engine or try another quality.',
+  ),
+  _Rule(
     r'403|forbidden|unable to extract|sign(ature)? extraction|nsig|'
         r'please report this issue',
     'The platform changed something. Update the engine and try again.',

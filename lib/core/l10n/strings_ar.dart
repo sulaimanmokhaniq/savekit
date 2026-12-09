@@ -731,4 +731,5 @@ const arabicStrings = <String, String>{
   'Turn off calculator mode': 'إيقاف وضع الآلة الحاسبة',
   'Hide as a calculator': 'إخفاء كآلة حاسبة',
   'Change the secret code': 'تغيير الرمز السري',
+  'The site refused the download. Tap Retry; if it keeps happening, update the engine or try another quality.': 'رفض الموقع التنزيل. اضغط «إعادة المحاولة»، وإذا تكرر ذلك فحدّث المحرّك أو جرّب جودة أخرى.',
 };
